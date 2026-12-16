@@ -1,0 +1,69 @@
+name: Windows Build, Test & Security Audit
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-test-audit:
+    name: Windows x64 Portable Release & Audit
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust Stable Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo Registry & Build Artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy Lints (Strict Warnings Denied)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run Unit & Integration Test Suites
+        run: cargo test --locked
+
+      - name: Install & Run cargo-audit + cargo-deny
+        run: |
+          cargo install cargo-audit --locked
+          cargo install cargo-deny --locked
+          cargo audit
+          cargo deny check
+
+      - name: Build Reproducible Portable Release Binary
+        run: cargo build --locked --release
+
+      - name: Package Portable Artifact & Generate SHA-256 Checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/roblox-session-manager.exe dist/roblox-session-manager.exe
+          Copy-Item README.md dist/README.md
+          Copy-Item SECURITY.md dist/SECURITY.md
+          Copy-Item LICENSE dist/LICENSE
+          $hash = (Get-FileHash dist/roblox-session-manager.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  roblox-session-manager.exe" | Set-Content -Encoding utf8 dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Upload Portable Release Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: roblox-session-manager-windows-x64-portable
+          path: dist/
+          if-no-files-found: error

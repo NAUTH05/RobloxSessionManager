@@ -1,0 +1,45 @@
+# cargo-deny security, license, and zero-network supply-chain policy for Roblox Session Manager
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "GPL-3.0-only",
+    "LicenseRef-Slint-Royalty-free-2.0",
+    "LicenseRef-Slint-Software-3.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Enforce local-only zero-network guarantee at the dependency graph level:
+deny = [
+    { name = "reqwest" },
+    { name = "ureq" },
+    { name = "hyper" },
+    { name = "curl" },
+    { name = "isahc" },
+    { name = "surf" },
+    { name = "tokio-tungstenite" },
+    { name = "tungstenite" },
+    { name = "rusqlite" }, # prevents browser cookie SQLite scraping crates
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

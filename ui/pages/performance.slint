@@ -1,0 +1,395 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    SparklineGraph,
+    TextField,
+    TogglePill,
+    TrimRecordUi
+} from "../components/widgets.slint";
+
+export component PerformancePage inherits Rectangle {
+    // Aggregate + Selected Session SVG Charts
+    in property <string> agg-cpu-current: "0.0%";
+    in property <string> agg-cpu-svg: "M 0 100 L 300 100";
+    in property <string> agg-ram-current: "0.0 MiB";
+    in property <string> agg-ram-svg: "M 0 100 L 300 100";
+    in property <string> system-ram-note: "System RAM: 50% used";
+
+    in property <[string]> session-selector-names: ["All Sessions (Select one)"];
+    in-out property <int> selected-graph-session-index: 0;
+    in property <string> sess-graph-title: "Selected Session";
+    in property <string> sess-cpu-current: "0.0%";
+    in property <string> sess-cpu-svg: "M 0 100 L 300 100";
+    in property <string> sess-ram-current: "0.0 MiB";
+    in property <string> sess-ram-svg: "M 0 100 L 300 100";
+
+    // Global CPU Policy Controls
+    in-out property <bool> cpu-policy-enabled: false;
+    in-out property <bool> cpu-adaptive-fg-bg: true;
+    in-out property <int> cpu-fg-priority-index: 2;
+    in-out property <int> cpu-bg-priority-index: 1;
+    in-out property <bool> cpu-bg-eco-qos: false;
+
+    // Global RAM Policy Controls
+    in-out property <bool> ram-auto-trim-enabled: false;
+    in-out property <string> ram-threshold-mb: "1400";
+    in-out property <string> ram-rearm-mb: "1100";
+    in-out property <string> ram-cooldown-secs: "90";
+    in-out property <bool> ram-suspend-fg: true;
+
+    // Official Roblox Graphics & FPS Summary
+    in property <string> official-fps-cap-text: "Detected Cap: Default";
+    in property <string> official-quality-text: "Saved Quality: Auto";
+    in property <string> official-fastflags-text: "Allowlisted FastFlags: 0";
+    in property <string> official-gfx-guidance: "";
+
+    // Trim Outcomes Table
+    in property <[TrimRecordUi]> trim-history: [];
+
+    callback select-graph-session(int);
+    callback save-global-cpu-policy(bool, bool, int, int, bool);
+    callback restore-all-cpu-baselines();
+    callback save-global-ram-policy(bool, string, string, string, bool);
+    callback trim-all-now();
+    callback open-official-roblox-settings-folder();
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+
+            // Aggregate Graphs Row
+            HorizontalLayout {
+                spacing: 12px;
+                SparklineGraph {
+                    horizontal-stretch: 1;
+                    title: "AGGREGATE ROBLOX CPU HISTORY (LOGICAL-CORE NORMALIZED)";
+                    current-value: root.agg-cpu-current;
+                    svg-line-commands: root.agg-cpu-svg;
+                    stroke-color: Theme.accent;
+                    footer-note: "0% - 100% across all logical processors";
+                }
+                SparklineGraph {
+                    horizontal-stretch: 1;
+                    title: "AGGREGATE ROBLOX WORKING SET HISTORY";
+                    current-value: root.agg-ram-current;
+                    svg-line-commands: root.agg-ram-svg;
+                    stroke-color: Theme.success;
+                    footer-note: root.system-ram-note;
+                }
+            }
+
+            // Per-Session Graphs Section
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 10px;
+                        Text {
+                            text: "Per-Session Telemetry Graphs — " + root.sess-graph-title;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                        ComboBox {
+                            width: 260px;
+                            model: root.session-selector-names;
+                            current-index <=> root.selected-graph-session-index;
+                            selected => { root.select-graph-session(root.selected-graph-session-index); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        SparklineGraph {
+                            horizontal-stretch: 1;
+                            title: "SESSION CPU USAGE";
+                            current-value: root.sess-cpu-current;
+                            svg-line-commands: root.sess-cpu-svg;
+                            stroke-color: Theme.accent;
+                        }
+                        SparklineGraph {
+                            horizontal-stretch: 1;
+                            title: "SESSION WORKING SET (PHYSICAL RAM)";
+                            current-value: root.sess-ram-current;
+                            svg-line-commands: root.sess-ram-svg;
+                            stroke-color: Theme.warning;
+                        }
+                    }
+                }
+            }
+
+            // Resource Policies Row: Global CPU Policy + Global Working-Set RAM Policy
+            HorizontalLayout {
+                spacing: 12px;
+
+                // CPU Resource Policy Card
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 7px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.panel-bg;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Global CPU Resource Policy";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: "Applies only to verified Roblox client executables. Realtime priority is permanently blocked for OS stability.";
+                            font-size: 11px;
+                            color: Theme.text-muted;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            TogglePill {
+                                label: "Enable CPU Policy";
+                                checked <=> root.cpu-policy-enabled;
+                            }
+                            TogglePill {
+                                label: "Adaptive FG / BG";
+                                checked <=> root.cpu-adaptive-fg-bg;
+                            }
+                            TogglePill {
+                                label: "Background EcoQoS";
+                                checked <=> root.cpu-bg-eco-qos;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Foreground Priority"; font-size: 11px; color: Theme.text-secondary; }
+                                ComboBox {
+                                    model: ["Idle", "Below Normal", "Normal", "Above Normal", "High"];
+                                    current-index <=> root.cpu-fg-priority-index;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Background Priority"; font-size: 11px; color: Theme.text-secondary; }
+                                ComboBox {
+                                    model: ["Idle", "Below Normal", "Normal", "Above Normal", "High"];
+                                    current-index <=> root.cpu-bg-priority-index;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ActionButton {
+                                label: "Save & Apply CPU Policy";
+                                primary: true;
+                                clicked => {
+                                    root.save-global-cpu-policy(
+                                        root.cpu-policy-enabled,
+                                        root.cpu-adaptive-fg-bg,
+                                        root.cpu-fg-priority-index,
+                                        root.cpu-bg-priority-index,
+                                        root.cpu-bg-eco-qos
+                                    );
+                                }
+                            }
+                            ActionButton {
+                                label: "Restore All Original CPU Settings";
+                                clicked => { root.restore-all-cpu-baselines(); }
+                            }
+                        }
+                    }
+                }
+
+                // RAM Working-Set Policy Card
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 7px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.panel-bg;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Safe Working-Set RAM Optimization";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: "Working-set trimming releases inactive physical RAM pages without imposing hard commit caps that crash games. Private committed bytes remain owned by Roblox.";
+                            font-size: 11px;
+                            color: Theme.text-muted;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            TogglePill {
+                                label: "Auto-Trim Working Set";
+                                checked <=> root.ram-auto-trim-enabled;
+                            }
+                            TogglePill {
+                                label: "Suspend Active Foreground Session";
+                                checked <=> root.ram-suspend-fg;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Soft Trigger (MiB)"; font-size: 11px; color: Theme.text-secondary; }
+                                TextField { text <=> root.ram-threshold-mb; placeholder: "1400"; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Rearm Hysteresis (MiB)"; font-size: 11px; color: Theme.text-secondary; }
+                                TextField { text <=> root.ram-rearm-mb; placeholder: "1100"; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Min Cooldown (>=30s)"; font-size: 11px; color: Theme.text-secondary; }
+                                TextField { text <=> root.ram-cooldown-secs; placeholder: "90"; }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ActionButton {
+                                label: "Save RAM Policy";
+                                primary: true;
+                                clicked => {
+                                    root.save-global-ram-policy(
+                                        root.ram-auto-trim-enabled,
+                                        root.ram-threshold-mb,
+                                        root.ram-rearm-mb,
+                                        root.ram-cooldown-secs,
+                                        root.ram-suspend-fg
+                                    );
+                                }
+                            }
+                            ActionButton {
+                                label: "Manual Trim All Now";
+                                clicked => { root.trim-all-now(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Official Roblox Graphics & FPS Guidance Panel
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: "Official Roblox Graphics & FPS Configuration (Read-Only Inspector)";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                        ActionButton {
+                            label: "Open Official Roblox Settings Folder";
+                            clicked => { root.open-official-roblox-settings-folder(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 18px;
+                        Text { text: root.official-fps-cap-text; font-size: 12px; font-weight: 600; color: Theme.accent; }
+                        Text { text: root.official-quality-text; font-size: 12px; font-weight: 600; color: Theme.text-primary; }
+                        Text { text: root.official-fastflags-text; font-size: 12px; color: Theme.text-secondary; }
+                    }
+
+                    Text {
+                        text: root.official-gfx-guidance;
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Working-Set Trimming Before/After Measurements Log
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "Working-Set Memory Trimming Results (Before & After Measurements)";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    if root.trim-history.length == 0 : Text {
+                        text: "No memory trims executed in this session yet.";
+                        font-size: 12px;
+                        color: Theme.text-muted;
+                    }
+
+                    for rec in root.trim-history : Rectangle {
+                        height: 32px;
+                        border-radius: 4px;
+                        background: Theme.panel-alt-bg;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 12px;
+
+                            Text { width: 68px; text: rec.timestamp; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+                            Text { horizontal-stretch: 2; text: rec.alias + " (PID " + rec.pid + ")"; font-size: 12px; font-weight: 600; color: Theme.text-primary; vertical-alignment: center; overflow: elide; }
+                            Text { width: 64px; text: rec.mode; font-size: 11px; color: Theme.accent; vertical-alignment: center; }
+                            Text { width: 170px; text: rec.before-mb + " → " + rec.after-mb; font-size: 12px; color: Theme.text-primary; vertical-alignment: center; }
+                            Text { width: 125px; text: "Reclaimed " + rec.reclaimed-mb; font-size: 12px; font-weight: 700; color: Theme.success; vertical-alignment: center; }
+                            Text { horizontal-stretch: 1; text: "Private " + rec.private-mb + " (unchanged)"; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

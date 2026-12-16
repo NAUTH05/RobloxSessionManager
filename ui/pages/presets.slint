@@ -1,0 +1,286 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    PresetItemUi,
+    StatusBadge,
+    TextField
+} from "../components/widgets.slint";
+
+export component PresetsPage inherits Rectangle {
+    in property <[PresetItemUi]> presets: [];
+    in property <string> selected-preset-id: "";
+    in-out property <string> edit-preset-name: "";
+    in-out property <string> edit-preset-desc: "";
+    in-out property <string> edit-preset-group: "Main";
+    in-out property <string> edit-preset-aliases-csv: "Session 1, Session 2";
+    in-out property <string> edit-preset-game-link: "";
+    in-out property <string> import-export-file-path: "";
+    in property <string> exports-dir-hint: "";
+
+    callback select-preset(string);
+    callback apply-preset(string);
+    callback create-preset(string, string, string, string, string);
+    callback update-preset(string, string, string, string, string, string);
+    callback duplicate-preset(string);
+    callback delete-preset(string);
+    callback restore-default-presets();
+    callback export-preset(string, string);
+    callback import-preset(string);
+    callback open-exports-folder();
+
+    background: transparent;
+
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // Left Preset Library List
+        Rectangle {
+            horizontal-stretch: 13;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Session Profiles & Presets (Zero Credentials)";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: "Restore Defaults";
+                        clicked => { root.restore-default-presets(); }
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 8px;
+
+                        for item in root.presets : Rectangle {
+                            min-height: 98px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: item.id == root.selected-preset-id ? Theme.accent : Theme.border;
+                            background: item.id == root.selected-preset-id ? Theme.selected-bg : Theme.panel-alt-bg;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-preset(item.id); }
+                            }
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 5px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 8px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: item.name;
+                                            font-size: 13px;
+                                            font-weight: 700;
+                                            color: Theme.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        if item.is-active : StatusBadge {
+                                            text: "Active";
+                                            tone: 1;
+                                        }
+                                        if item.group-name != "" : StatusBadge {
+                                            text: item.group-name;
+                                            tone: 4;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            label: "Apply Preset";
+                                            primary: true;
+                                            clicked => { root.apply-preset(item.id); }
+                                        }
+                                        ActionButton {
+                                            label: "Duplicate";
+                                            clicked => { root.duplicate-preset(item.id); }
+                                        }
+                                        ActionButton {
+                                            label: "Delete";
+                                            danger: true;
+                                            clicked => { root.delete-preset(item.id); }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: item.description;
+                                    font-size: 11px;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 14px;
+                                    Text {
+                                        text: "Layout: " + item.layout-summary;
+                                        font-size: 11px;
+                                        color: Theme.text-muted;
+                                    }
+                                    Text {
+                                        text: "Policies: " + item.policy-summary;
+                                        font-size: 11px;
+                                        color: Theme.text-muted;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right Preset Editor + Validated Import / Export
+        Rectangle {
+            horizontal-stretch: 10;
+            min-width: 340px;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            ScrollView {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Preset Editor & Import / Export";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Text {
+                        text: "Captures current active Window Layout, CPU Resource Policy, Working-Set RAM Policy, and Monitoring Preferences alongside session aliases and official game links.";
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
+
+                    Text { text: "PRESET NAME"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    TextField {
+                        text <=> root.edit-preset-name;
+                        placeholder: "Preset title (e.g. Dual Monitor Studio)";
+                    }
+
+                    Text { text: "DESCRIPTION"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    TextField {
+                        text <=> root.edit-preset-desc;
+                        placeholder: "Short summary of layout and resource limits";
+                    }
+
+                    Text { text: "DEFAULT SESSION GROUP"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    TextField {
+                        text <=> root.edit-preset-group;
+                        placeholder: "Group name (e.g. Main, Background)";
+                    }
+
+                    Text { text: "ORDERED SESSION ALIASES (COMMA-SEPARATED LOCAL LABELS)"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    TextField {
+                        text <=> root.edit-preset-aliases-csv;
+                        placeholder: "Window Alpha, Window Bravo, Window Charlie";
+                    }
+
+                    Text { text: "OPTIONAL OFFICIAL GAME LINK / PLACE ID"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    TextField {
+                        text <=> root.edit-preset-game-link;
+                        placeholder: "Numeric Place ID or https://www.roblox.com/games/...";
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            label: "Create New Preset";
+                            primary: true;
+                            clicked => {
+                                root.create-preset(
+                                    root.edit-preset-name,
+                                    root.edit-preset-desc,
+                                    root.edit-preset-group,
+                                    root.edit-preset-aliases-csv,
+                                    root.edit-preset-game-link
+                                );
+                            }
+                        }
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            label: "Update & Rename Selected";
+                            enabled: root.selected-preset-id != "";
+                            clicked => {
+                                root.update-preset(
+                                    root.selected-preset-id,
+                                    root.edit-preset-name,
+                                    root.edit-preset-desc,
+                                    root.edit-preset-group,
+                                    root.edit-preset-aliases-csv,
+                                    root.edit-preset-game-link
+                                );
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    Text { text: "VALIDATED JSON IMPORT / EXPORT (SCHEMA v2)"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    Text {
+                        text: "Exports folder: " + root.exports-dir-hint;
+                        font-size: 11px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                    TextField {
+                        text <=> root.import-export-file-path;
+                        placeholder: "Filename (e.g. my-preset.json) or full local JSON path";
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            label: "Export Selected JSON";
+                            enabled: root.selected-preset-id != "";
+                            clicked => {
+                                root.export-preset(root.selected-preset-id, root.import-export-file-path);
+                            }
+                        }
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            label: "Import JSON File";
+                            clicked => {
+                                root.import-preset(root.import-export-file-path);
+                            }
+                        }
+                        ActionButton {
+                            label: "Open Folder";
+                            clicked => { root.open-exports-folder(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

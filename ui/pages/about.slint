@@ -1,0 +1,106 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import { StatusBadge } from "../components/widgets.slint";
+
+export component AboutPage inherits Rectangle {
+    in property <string> app-version: "1.0.0";
+    in property <string> hardware-summary: "";
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: "Roblox Session Manager v" + root.app-version;
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        StatusBadge {
+                            text: "Local-Only • Zero Credentials • Zero Network";
+                            tone: 1;
+                        }
+                    }
+
+                    Text {
+                        text: "Native Rust + Slint + Win32 desktop utility for discovering, monitoring, tiling, and safely managing official Roblox client sessions on Windows 10 & Windows 11 (x64).";
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: "Host Environment: " + root.hardware-summary;
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                    }
+                }
+            }
+
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Non-Negotiable Security & Privacy Guarantees";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    Text { text: "• Zero Authentication Access: Never requests, imports, reads, or stores Roblox usernames, passwords, .ROBLOSECURITY cookies, auth tickets, or browser databases."; font-size: 12px; color: Theme.text-primary; wrap: word-wrap; }
+                    Text { text: "• Zero Anti-Cheat or Memory Tampering: Never opens processes with PROCESS_VM_READ, PROCESS_VM_WRITE, or PROCESS_CREATE_THREAD; never injects DLLs, patches binaries, or modifies singleton mutexes."; font-size: 12px; color: Theme.text-primary; wrap: word-wrap; }
+                    Text { text: "• Composite PID-Reuse Protection: Every operation re-verifies (PID + Process Creation Timestamp + Normalized Executable Path) before calling any Win32 setter."; font-size: 12px; color: Theme.text-primary; wrap: word-wrap; }
+                    Text { text: "• Zero Outbound Network Dependencies: Compiled with zero HTTP, WebSocket, telemetry, webhook, Discord, or remote auto-updater crates."; font-size: 12px; color: Theme.text-primary; wrap: word-wrap; }
+                    Text { text: "• Standard User Least Privilege: Operates as a standard Windows user without administrative helpers, kernel drivers, or hidden startup persistence."; font-size: 12px; color: Theme.text-primary; wrap: word-wrap; }
+                }
+            }
+
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "Documented Windows API Access Rights & Open-Source Stack";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    Text { text: "• Discovery & Telemetry: CreateToolhelp32Snapshot, OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION), GetProcessTimes, QueryFullProcessImageNameW, K32GetProcessMemoryInfo, PDH GPU Engine counters."; font-size: 11px; color: Theme.text-secondary; wrap: word-wrap; }
+                    Text { text: "• Safe RAM Optimization: OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA) + K32EmptyWorkingSet with hysteresis, >=30s cooldown, and responsiveness watchdogs."; font-size: 11px; color: Theme.text-secondary; wrap: word-wrap; }
+                    Text { text: "• Reversible CPU Profiles: OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION) + SetPriorityClass (Idle..High), SetProcessAffinityMask, SetProcessInformation(ProcessPowerThrottling / EcoQoS)."; font-size: 11px; color: Theme.text-secondary; wrap: word-wrap; }
+                    Text { text: "• Multi-Monitor Window Tiling: Per-Monitor-V2 DPI, EnumDisplayMonitors(MONITORINFOEXW.rcWork), EnumWindows, SetWindowPos(SWP_NOACTIVATE), ShowWindow, SetWindowTextW."; font-size: 11px; color: Theme.text-secondary; wrap: word-wrap; }
+                    Text { text: "• License: MIT License. Independent clean-room Rust architecture; not affiliated with or endorsed by Roblox Corporation."; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}

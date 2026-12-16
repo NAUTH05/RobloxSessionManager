@@ -1,0 +1,391 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    LayoutSlotPreviewUi,
+    MonitorOptionUi,
+    TextField,
+    TogglePill
+} from "../components/widgets.slint";
+
+export component WindowLayoutsPage inherits Rectangle {
+    in property <[string]> monitor-labels: ["Primary Display"];
+    in-out property <int> selected-monitor-index: 0;
+    in property <string> selected-monitor-details: "";
+
+    in-out property <int> layout-mode-index: 0;
+    in-out property <string> custom-rows-text: "2";
+    in-out property <string> custom-cols-text: "2";
+    in-out property <string> gap-px-text: "8";
+    in-out property <string> margin-px-text: "10";
+    in-out property <string> fixed-width-text: "960";
+    in-out property <string> fixed-height-text: "540";
+    in-out property <bool> layout-always-on-top: false;
+    in-out property <bool> rename-windows-alias: true;
+
+    in property <[LayoutSlotPreviewUi]> preview-slots: [];
+    in property <[string]> saved-layout-names: [];
+    in-out property <int> selected-saved-layout-index: 0;
+    in-out property <string> new-layout-name: "";
+
+    // Drag-and-drop state for visual slot reordering inside preview canvas
+    property <int> drag-source-slot: -1;
+
+    callback layout-config-edited(int, int, string, string, string, string, string, string, bool, bool);
+    callback refresh-monitors();
+    callback apply-layout-all();
+    callback apply-layout-selected();
+    callback capture-fixed-positions();
+    callback restore-original-positions();
+    callback swap-or-move-slot(int, int);
+    callback save-named-layout(string);
+    callback load-named-layout(int);
+    callback delete-named-layout(int);
+
+    function push-edits() {
+        root.layout-config-edited(
+            root.selected-monitor-index,
+            root.layout-mode-index,
+            root.custom-rows-text,
+            root.custom-cols-text,
+            root.gap-px-text,
+            root.margin-px-text,
+            root.fixed-width-text,
+            root.fixed-height-text,
+            root.layout-always-on-top,
+            root.rename-windows-alias
+        );
+    }
+
+    background: transparent;
+
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // Left Configuration Panel
+        Rectangle {
+            width: 350px;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            ScrollView {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Multi-Window Layout Configuration";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    Text { text: "TARGET DISPLAY (MULTI-MONITOR & MIXED-DPI)"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.monitor-labels;
+                            current-index <=> root.selected-monitor-index;
+                            selected => { root.push-edits(); }
+                        }
+                        ActionButton {
+                            label: "Rescan";
+                            clicked => { root.refresh-monitors(); }
+                        }
+                    }
+                    Text {
+                        text: root.selected-monitor-details;
+                        font-size: 11px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+
+                    Text { text: "ARRANGEMENT MODE"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    ComboBox {
+                        model: [
+                            "Automatic Grid",
+                            "Custom Rows & Columns",
+                            "Fixed Window Positions",
+                            "Horizontal Strip",
+                            "Vertical Stack"
+                        ];
+                        current-index <=> root.layout-mode-index;
+                        selected => { root.push-edits(); }
+                    }
+
+                    if root.layout-mode-index == 1 : HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Rows (1-8)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField {
+                                text <=> root.custom-rows-text;
+                                edited => { root.push-edits(); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Columns (1-8)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField {
+                                text <=> root.custom-cols-text;
+                                edited => { root.push-edits(); }
+                            }
+                        }
+                    }
+
+                    if root.layout-mode-index == 2 : HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Fixed Width (px)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField {
+                                text <=> root.fixed-width-text;
+                                edited => { root.push-edits(); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Fixed Height (px)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField {
+                                text <=> root.fixed-height-text;
+                                edited => { root.push-edits(); }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Spacing / Gap (px)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField {
+                                text <=> root.gap-px-text;
+                                edited => { root.push-edits(); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Work-Area Margin (px)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField {
+                                text <=> root.margin-px-text;
+                                edited => { root.push-edits(); }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        TogglePill {
+                            horizontal-stretch: 1;
+                            label: "Always-on-Top";
+                            checked <=> root.layout-always-on-top;
+                            toggled => { root.push-edits(); }
+                        }
+                        TogglePill {
+                            horizontal-stretch: 1;
+                            label: "Title = Alias";
+                            checked <=> root.rename-windows-alias;
+                            toggled => { root.push-edits(); }
+                        }
+                    }
+
+                    ActionButton {
+                        label: "Tile All Playable Windows";
+                        primary: true;
+                        clicked => {
+                            root.push-edits();
+                            root.apply-layout-all();
+                        }
+                    }
+                    ActionButton {
+                        label: "Tile Selected Sessions Only";
+                        clicked => {
+                            root.push-edits();
+                            root.apply-layout-selected();
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            label: "Capture Fixed Positions";
+                            clicked => { root.capture-fixed-positions(); }
+                        }
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            label: "Restore Originals";
+                            clicked => { root.restore-original-positions(); }
+                        }
+                    }
+
+                    // Saved Layouts Management
+                    Text { text: "SAVED NAMED LAYOUTS"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        TextField {
+                            horizontal-stretch: 1;
+                            text <=> root.new-layout-name;
+                            placeholder: "Layout name (e.g. Dual Monitor 2x2)";
+                        }
+                        ActionButton {
+                            label: "Save";
+                            clicked => { root.save-named-layout(root.new-layout-name); }
+                        }
+                    }
+
+                    if root.saved-layout-names.length > 0 : HorizontalLayout {
+                        spacing: 6px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.saved-layout-names;
+                            current-index <=> root.selected-saved-layout-index;
+                        }
+                        ActionButton {
+                            label: "Load";
+                            clicked => { root.load-named-layout(root.selected-saved-layout-index); }
+                        }
+                        ActionButton {
+                            label: "Del";
+                            danger: true;
+                            clicked => { root.delete-named-layout(root.selected-saved-layout-index); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right Visual Monitor Work-Area Preview & Drag-and-Drop Slot Ordering
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Taskbar-Aware Work Area Preview & Drag-and-Drop Session Ordering";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Text {
+                        text: root.drag-source-slot >= 0 ?
+                              ("Reordering Slot #" + (root.drag-source-slot + 1) + " — click target slot to drop") :
+                              "Click a slot (or drag/click-pair) to reorder session windows";
+                        font-size: 11px;
+                        color: root.drag-source-slot >= 0 ? Theme.accent : Theme.text-muted;
+                    }
+                }
+
+                // Proportional Monitor Canvas
+                canvas := Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 6px;
+                    border-width: 2px;
+                    border-color: Theme.border;
+                    background: Theme.input-bg;
+                    clip: true;
+
+                    if root.preview-slots.length == 0 : VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "No Playable Roblox Windows Active — Previewing Empty Work Area";
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Once Roblox windows are running, their exact DPI-scaled grid cells appear here for interactive reordering.";
+                            font-size: 11px;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    for slot in root.preview-slots : Rectangle {
+                        x: slot.norm-x * canvas.width;
+                        y: slot.norm-y * (canvas.height - 26px);
+                        width: max(40px, slot.norm-w * canvas.width);
+                        height: max(36px, slot.norm-h * (canvas.height - 26px));
+                        border-radius: 5px;
+                        border-width: 2px;
+                        border-color: root.drag-source-slot == slot.slot-index ? Theme.warning : Theme.accent;
+                        background: root.drag-source-slot == slot.slot-index ? Theme.warning-soft : Theme.selected-bg;
+
+                        VerticalLayout {
+                            alignment: center;
+                            padding: 6px;
+                            spacing: 3px;
+
+                            Text {
+                                text: "Slot #" + (slot.slot-index + 1) + " — " + slot.label;
+                                font-size: 12px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: slot.coords-text;
+                                font-size: 10px;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (root.drag-source-slot < 0) {
+                                    root.drag-source-slot = slot.slot-index;
+                                } else if (root.drag-source-slot == slot.slot-index) {
+                                    root.drag-source-slot = -1;
+                                } else {
+                                    root.swap-or-move-slot(root.drag-source-slot, slot.slot-index);
+                                    root.drag-source-slot = -1;
+                                }
+                            }
+                        }
+                    }
+
+                    // Simulated Windows Taskbar indicator at bottom of monitor frame
+                    Rectangle {
+                        x: 0px;
+                        y: canvas.height - 24px;
+                        width: canvas.width;
+                        height: 24px;
+                        background: Theme.panel-alt-bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        Text {
+                            text: "Windows Taskbar Reserved Region (Excluded automatically via MONITORINFO.rcWork)";
+                            font-size: 10px;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

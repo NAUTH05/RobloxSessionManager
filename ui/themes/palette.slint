@@ -1,0 +1,35 @@
+export global Theme {
+    in-out property <bool> dark-mode: true;
+
+    // Backgrounds & Surfaces
+    out property <color> app-bg: dark-mode ? #0d1219 : #f1f5f9;
+    out property <color> sidebar-bg: dark-mode ? #111823 : #ffffff;
+    out property <color> panel-bg: dark-mode ? #151e2b : #ffffff;
+    out property <color> panel-alt-bg: dark-mode ? #1b2636 : #f8fafc;
+    out property <color> input-bg: dark-mode ? #0f1621 : #f8fafc;
+    out property <color> hover-bg: dark-mode ? #223044 : #e2e8f0;
+    out property <color> selected-bg: dark-mode ? #1d3252 : #dbeafe;
+
+    // Borders
+    out property <color> border: dark-mode ? #263447 : #cbd5e1;
+    out property <color> border-subtle: dark-mode ? #1d2838 : #e2e8f0;
+
+    // Typography
+    out property <color> text-primary: dark-mode ? #e8eef6 : #0f172a;
+    out property <color> text-secondary: dark-mode ? #94a3b8 : #475569;
+    out property <color> text-muted: dark-mode ? #64748b : #64748b;
+
+    // Restrained Blue Accent
+    out property <color> accent: dark-mode ? #3b82f6 : #2563eb;
+    out property <color> accent-hover: dark-mode ? #60a5fa : #1d4ed8;
+    out property <color> accent-soft: dark-mode ? #172a46 : #dbeafe;
+    out property <color> accent-text: #ffffff;
+
+    // Semantic Status Colors
+    out property <color> success: dark-mode ? #22c55e : #16a34a;
+    out property <color> success-soft: dark-mode ? #132e22 : #dcfce7;
+    out property <color> warning: dark-mode ? #f59e0b : #d97706;
+    out property <color> warning-soft: dark-mode ? #332611 : #fef3c7;
+    out property <color> danger: dark-mode ? #ef4444 : #dc2626;
+    out property <color> danger-soft: dark-mode ? #36181c : #fee2e2;
+}

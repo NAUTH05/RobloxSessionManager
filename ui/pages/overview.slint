@@ -1,0 +1,355 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    LogEntryUi,
+    MetricSummaryCard,
+    SessionRowUi,
+    StatusBadge,
+    TextField
+} from "../components/widgets.slint";
+
+export component OverviewPage inherits Rectangle {
+    in property <string> active-session-count-text: "0";
+    in property <string> active-session-sub-text: "No background helpers";
+    in property <string> roblox-ram-text: "0.0 MiB";
+    in property <string> roblox-ram-sub-text: "Private: 0.0 MiB";
+    in property <string> roblox-cpu-text: "0.0%";
+    in property <string> roblox-gpu-sub-text: "GPU: Unavailable";
+    in property <string> manager-usage-text: "0.0% CPU | 22 MiB";
+    in property <string> manager-poll-sub-text: "Cadence: 3500 ms (Idle)";
+    in-out property <string> quick-launch-link: "";
+    in property <[SessionRowUi]> playable-sessions: [];
+    in property <[LogEntryUi]> recent-logs: [];
+
+    callback launch-official-roblox(string);
+    callback tile-all-windows();
+    callback trim-all-sessions();
+    callback refresh-now();
+    callback focus-session(string);
+    callback trim-session(string);
+    callback minimize-toggle-session(string);
+    callback inspect-session(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // Top 4 telemetry cards
+        HorizontalLayout {
+            spacing: 12px;
+
+            MetricSummaryCard {
+                horizontal-stretch: 1;
+                title: "ACTIVE ROBLOX SESSIONS";
+                primary-value: root.active-session-count-text;
+                subtitle: root.active-session-sub-text;
+                highlight: true;
+            }
+
+            MetricSummaryCard {
+                horizontal-stretch: 1;
+                title: "TOTAL ROBLOX WORKING SET";
+                primary-value: root.roblox-ram-text;
+                subtitle: root.roblox-ram-sub-text;
+            }
+
+            MetricSummaryCard {
+                horizontal-stretch: 1;
+                title: "TOTAL ROBLOX CPU USAGE";
+                primary-value: root.roblox-cpu-text;
+                subtitle: root.roblox-gpu-sub-text;
+            }
+
+            MetricSummaryCard {
+                horizontal-stretch: 1;
+                title: "MANAGER RESOURCE FOOTPRINT";
+                primary-value: root.manager-usage-text;
+                subtitle: root.manager-poll-sub-text;
+            }
+        }
+
+        // Quick Launch & Batch Controls Bar
+        Rectangle {
+            height: 52px;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                Text {
+                    text: "Official Launch:";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+
+                TextField {
+                    horizontal-stretch: 1;
+                    text <=> root.quick-launch-link;
+                    placeholder: "Optional Place ID or https://www.roblox.com/games/... (no credentials accepted)";
+                    accepted(val) => { root.launch-official-roblox(val); }
+                }
+
+                ActionButton {
+                    label: "Launch Official Roblox";
+                    primary: true;
+                    clicked => { root.launch-official-roblox(root.quick-launch-link); }
+                }
+
+                ActionButton {
+                    label: "Tile All Windows";
+                    enabled: root.playable-sessions.length > 0;
+                    clicked => { root.tile-all-windows(); }
+                }
+
+                ActionButton {
+                    label: "Trim All Working Sets";
+                    enabled: root.playable-sessions.length > 0;
+                    clicked => { root.trim-all-sessions(); }
+                }
+
+                ActionButton {
+                    label: "Refresh";
+                    clicked => { root.refresh-now(); }
+                }
+            }
+        }
+
+        // Main Split: Session Cards (left 62%) + Recent Activity (right 38%)
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            // Session Cards Panel
+            Rectangle {
+                horizontal-stretch: 16;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: "Live Playable Session Cards";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: "Local aliases only — login stays inside official Roblox";
+                            font-size: 11px;
+                            color: Theme.text-muted;
+                        }
+                    }
+
+                    if root.playable-sessions.length == 0 : Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        background: Theme.panel-alt-bg;
+
+                        VerticalLayout {
+                            alignment: center;
+                            padding: 24px;
+                            spacing: 8px;
+
+                            Text {
+                                text: "No Active Roblox Playable Windows Detected";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Start a game from your browser, the official Roblox desktop/Store app, or click 'Launch Official Roblox' above. Sessions appear automatically without entering accounts or cookies.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    if root.playable-sessions.length > 0 : ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 8px;
+
+                            for sess in root.playable-sessions : Rectangle {
+                                min-height: 82px;
+                                border-radius: 6px;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: Theme.panel-alt-bg;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        spacing: 8px;
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text {
+                                                text: "#" + (sess.order-slot + 1) + "  " + sess.alias;
+                                                font-size: 13px;
+                                                font-weight: 700;
+                                                color: Theme.text-primary;
+                                                vertical-alignment: center;
+                                            }
+                                            if sess.group != "" : StatusBadge {
+                                                text: sess.group;
+                                                tone: 4;
+                                            }
+                                            StatusBadge {
+                                                text: sess.status-label;
+                                                tone: sess.status-tone;
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton {
+                                                label: "Focus";
+                                                clicked => { root.focus-session(sess.session-key); }
+                                            }
+                                            ActionButton {
+                                                label: "Min/Restore";
+                                                clicked => { root.minimize-toggle-session(sess.session-key); }
+                                            }
+                                            ActionButton {
+                                                label: "Trim RAM";
+                                                clicked => { root.trim-session(sess.session-key); }
+                                            }
+                                            ActionButton {
+                                                label: "Inspect";
+                                                clicked => { root.inspect-session(sess.session-key); }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 14px;
+                                        Text {
+                                            text: "PID " + sess.pid + " (" + sess.exe-type + ")";
+                                            font-size: 11px;
+                                            color: Theme.text-secondary;
+                                        }
+                                        Text {
+                                            text: "CPU: " + sess.cpu-text;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                        }
+                                        Text {
+                                            text: "WS: " + sess.working-set-text + " (Priv " + sess.private-bytes-text + ")";
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                        }
+                                        Text {
+                                            text: "GPU: " + sess.gpu-text;
+                                            font-size: 11px;
+                                            color: Theme.text-secondary;
+                                        }
+                                        Text {
+                                            text: "Up: " + sess.uptime-text;
+                                            font-size: 11px;
+                                            color: Theme.text-muted;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Recent Activity Feed
+            Rectangle {
+                horizontal-stretch: 10;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Recent Activity";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            for entry in root.recent-logs : Rectangle {
+                                min-height: 46px;
+                                border-radius: 5px;
+                                background: Theme.panel-alt-bg;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 3px;
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        StatusBadge {
+                                            text: entry.severity;
+                                            tone: entry.severity-tone;
+                                        }
+                                        Text {
+                                            text: entry.category;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: Theme.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: entry.timestamp;
+                                            font-size: 10px;
+                                            color: Theme.text-muted;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: entry.message;
+                                        font-size: 11px;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

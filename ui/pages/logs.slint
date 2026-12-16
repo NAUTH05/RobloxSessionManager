@@ -1,0 +1,161 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    LogEntryUi,
+    StatusBadge,
+    TextField
+} from "../components/widgets.slint";
+
+export component ActivityLogsPage inherits Rectangle {
+    in property <[LogEntryUi]> logs: [];
+    in-out property <string> log-search: "";
+    in-out property <int> severity-filter-index: 0;
+    in property <string> log-file-path-text: "";
+
+    callback filter-logs(string, int);
+    callback clear-logs-view();
+    callback open-logs-folder();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        Rectangle {
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                TextField {
+                    horizontal-stretch: 1;
+                    text <=> root.log-search;
+                    placeholder: "Filter activity logs by PID, category, policy, or message...";
+                    edited(v) => { root.filter-logs(v, root.severity-filter-index); }
+                }
+
+                ComboBox {
+                    width: 160px;
+                    model: ["All Severities", "Info Only", "Success Only", "Warnings Only", "Errors Only"];
+                    current-index <=> root.severity-filter-index;
+                    selected => { root.filter-logs(root.log-search, root.severity-filter-index); }
+                }
+
+                ActionButton {
+                    label: "Open Logs Folder";
+                    clicked => { root.open-logs-folder(); }
+                }
+
+                ActionButton {
+                    label: "Clear Memory View";
+                    clicked => { root.clear-logs-view(); }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Structured Local Audit & Activity Trail (Bounded 500-Event Ring Buffer + 2 MiB Rotating File)";
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Text {
+                        text: root.log-file-path-text;
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                        overflow: elide;
+                    }
+                }
+
+                if root.logs.length == 0 : Rectangle {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "No activity log entries match the current filter.";
+                            font-size: 13px;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                if root.logs.length > 0 : ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        for item in root.logs : Rectangle {
+                            min-height: 36px;
+                            border-radius: 4px;
+                            background: Theme.panel-alt-bg;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+
+                            HorizontalLayout {
+                                padding: 8px;
+                                spacing: 10px;
+
+                                Text {
+                                    width: 64px;
+                                    text: item.timestamp;
+                                    font-size: 11px;
+                                    color: Theme.text-muted;
+                                    vertical-alignment: center;
+                                }
+
+                                HorizontalLayout {
+                                    width: 68px;
+                                    StatusBadge {
+                                        y: (parent.height - self.height) / 2;
+                                        text: item.severity;
+                                        tone: item.severity-tone;
+                                    }
+                                }
+
+                                Text {
+                                    width: 105px;
+                                    text: item.category;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: item.message;
+                                    font-size: 12px;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

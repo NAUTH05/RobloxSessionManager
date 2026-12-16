@@ -1,0 +1,571 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    SessionRowUi,
+    StatusBadge,
+    TextField,
+    TogglePill
+} from "../components/widgets.slint";
+
+export component SessionsPage inherits Rectangle {
+    in property <[SessionRowUi]> sessions: [];
+    in-out property <string> search-query: "";
+    in-out property <int> filter-index: 0;
+    in-out property <int> sort-index: 0;
+
+    // Inspector properties for currently focused/inspected row
+    in property <bool> has-inspected: false;
+    in property <string> inspected-key: "";
+    in property <int> inspected-pid: 0;
+    in property <string> inspected-exe: "";
+    in-out property <string> edit-alias: "";
+    in-out property <string> edit-group: "";
+    in-out property <string> edit-notes: "";
+    in-out property <int> edit-priority-index: 2;
+    in-out property <bool> edit-eco-qos: false;
+    in-out property <bool> edit-always-on-top: false;
+    in-out property <bool> edit-auto-trim: false;
+    in-out property <string> edit-trim-threshold-mb: "1400";
+    in property <bool> inspected-policy-suspended: false;
+    in property <string> inspected-suspended-reason: "";
+
+    callback filter-changed(string, int, int);
+    callback toggle-select-row(string);
+    callback select-all-playable(bool);
+    callback inspect-row(string);
+
+    // Batch actions
+    callback batch-tile-selected();
+    callback batch-trim-selected();
+    callback batch-minimize-selected(bool);
+    callback batch-restore-cpu-selected();
+    callback batch-close-selected();
+
+    // Per-session inspector / context actions
+    callback save-session-metadata(string, string, string, string);
+    callback focus-session(string);
+    callback minimize-toggle-session(string);
+    callback move-session-slot(string, bool);
+    callback restore-window-title(string);
+    callback apply-session-priority(string, int);
+    callback apply-session-affinity-preset(string, int); // 0=all, 1=even cores, 2=first half
+    callback toggle-session-eco-qos(string, bool);
+    callback toggle-session-topmost(string, bool);
+    callback restore-session-cpu(string);
+    callback trim-session-now(string);
+    callback save-session-ram-override(string, bool, string);
+    callback resume-suspended-ram-policy(string);
+    callback graceful-close-session(string);
+    callback request-force-terminate(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        // Filter, Search & Batch Toolbar
+        Rectangle {
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-bg;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        text <=> root.search-query;
+                        placeholder: "Search by alias, group, notes, PID, window title, or executable...";
+                        edited(val) => { root.filter-changed(val, root.filter-index, root.sort-index); }
+                    }
+
+                    ComboBox {
+                        width: 185px;
+                        model: ["All Roblox Processes", "Playable Windows Only", "Background Helpers", "Not Responding Only"];
+                        current-index <=> root.filter-index;
+                        selected => { root.filter-changed(root.search-query, root.filter-index, root.sort-index); }
+                    }
+
+                    ComboBox {
+                        width: 165px;
+                        model: ["Sort: Layout Order", "Sort: Alias (A-Z)", "Sort: PID", "Sort: CPU Usage", "Sort: Working Set", "Sort: Uptime"];
+                        current-index <=> root.sort-index;
+                        selected => { root.filter-changed(root.search-query, root.filter-index, root.sort-index); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    ActionButton {
+                        label: "Select All";
+                        clicked => { root.select-all-playable(true); }
+                    }
+                    ActionButton {
+                        label: "Clear";
+                        clicked => { root.select-all-playable(false); }
+                    }
+                    ActionButton {
+                        label: "Tile Selected";
+                        primary: true;
+                        clicked => { root.batch-tile-selected(); }
+                    }
+                    ActionButton {
+                        label: "Trim Selected RAM";
+                        clicked => { root.batch-trim-selected(); }
+                    }
+                    ActionButton {
+                        label: "Minimize Selected";
+                        clicked => { root.batch-minimize-selected(true); }
+                    }
+                    ActionButton {
+                        label: "Restore Windows";
+                        clicked => { root.batch-minimize-selected(false); }
+                    }
+                    ActionButton {
+                        label: "Restore CPU Defaults";
+                        clicked => { root.batch-restore-cpu-selected(); }
+                    }
+                    ActionButton {
+                        label: "Close Selected";
+                        danger: true;
+                        clicked => { root.batch-close-selected(); }
+                    }
+                }
+            }
+        }
+
+        // Main Split: Live Process Table (left) + Context Inspector Drawer (right)
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            // Live Table
+            Rectangle {
+                horizontal-stretch: 18;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+
+                    // Table Header
+                    Rectangle {
+                        height: 30px;
+                        border-radius: 4px;
+                        background: Theme.panel-alt-bg;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 8px;
+
+                            Text { width: 24px; text: "Sel"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { horizontal-stretch: 3; text: "Alias / Group"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { width: 68px; text: "PID"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { width: 102px; text: "State"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { width: 62px; text: "CPU"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { width: 92px; text: "Working Set"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { width: 78px; text: "GPU"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { width: 72px; text: "Uptime"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                            Text { horizontal-stretch: 2; text: "Policy"; font-size: 11px; font-weight: 700; color: Theme.text-secondary; vertical-alignment: center; }
+                        }
+                    }
+
+                    if root.sessions.length == 0 : Rectangle {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: "No matching Roblox processes found.";
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+
+                    if root.sessions.length > 0 : ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            for row in root.sessions : Rectangle {
+                                min-height: 44px;
+                                border-radius: 5px;
+                                border-width: 1px;
+                                border-color: row.session-key == root.inspected-key ? Theme.accent : Theme.border-subtle;
+                                background: row.session-key == root.inspected-key ? Theme.selected-bg :
+                                            row-touch.has-hover ? Theme.hover-bg : Theme.panel-alt-bg;
+
+                                row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.inspect-row(row.session-key); }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+
+                                    // Selection checkbox
+                                    Rectangle {
+                                        width: 24px;
+                                        Rectangle {
+                                            x: 3px;
+                                            y: (parent.height - 16px) / 2;
+                                            width: 16px;
+                                            height: 16px;
+                                            border-radius: 3px;
+                                            border-width: 1px;
+                                            border-color: row.selected ? Theme.accent : Theme.text-muted;
+                                            background: row.selected ? Theme.accent : Theme.input-bg;
+
+                                            if row.selected : Text {
+                                                text: "✓";
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                color: #ffffff;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.toggle-select-row(row.session-key); }
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 3;
+                                        alignment: center;
+                                        Text {
+                                            text: row.alias;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: Theme.text-primary;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.group != "" ? (row.group + " • " + row.classification) : row.classification;
+                                            font-size: 10px;
+                                            color: Theme.text-muted;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    Text {
+                                        width: 68px;
+                                        text: "" + row.pid;
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    HorizontalLayout {
+                                        width: 102px;
+                                        alignment: start;
+                                        StatusBadge {
+                                            y: (parent.height - self.height) / 2;
+                                            text: row.status-label;
+                                            tone: row.status-tone;
+                                        }
+                                    }
+
+                                    Text {
+                                        width: 62px;
+                                        text: row.cpu-text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    VerticalLayout {
+                                        width: 92px;
+                                        alignment: center;
+                                        Text {
+                                            text: row.working-set-text;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                        }
+                                        Text {
+                                            text: "Priv " + row.private-bytes-text;
+                                            font-size: 10px;
+                                            color: Theme.text-muted;
+                                        }
+                                    }
+
+                                    Text {
+                                        width: 78px;
+                                        text: row.gpu-text;
+                                        font-size: 11px;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        width: 72px;
+                                        text: row.uptime-text;
+                                        font-size: 11px;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        horizontal-stretch: 2;
+                                        text: row.policy-text;
+                                        font-size: 11px;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right Context Menu / Session Inspector Drawer
+            Rectangle {
+                horizontal-stretch: 9;
+                min-width: 300px;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                if !root.has-inspected : VerticalLayout {
+                    alignment: center;
+                    padding: 20px;
+                    spacing: 6px;
+                    Text {
+                        text: "Session Context Controls";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Click any session row to edit local aliases, groups, notes, window placement, CPU priority/affinity, or memory trim overrides.";
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.has-inspected : ScrollView {
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+
+                        Text {
+                            text: "Session Controls — PID " + root.inspected-pid;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: root.inspected-exe;
+                            font-size: 11px;
+                            color: Theme.text-muted;
+                            overflow: elide;
+                        }
+
+                        if root.inspected-policy-suspended : Rectangle {
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: Theme.warning;
+                            background: Theme.warning-soft;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 6px;
+                                Text {
+                                    text: root.inspected-suspended-reason;
+                                    font-size: 11px;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+                                ActionButton {
+                                    label: "Resume Auto-Trim Policy";
+                                    clicked => { root.resume-suspended-ram-policy(root.inspected-key); }
+                                }
+                            }
+                        }
+
+                        // Metadata section
+                        Text { text: "LOCAL LABEL & GROUP"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                        TextField {
+                            text <=> root.edit-alias;
+                            placeholder: "Local session alias (e.g. Main Builder)";
+                        }
+                        TextField {
+                            text <=> root.edit-group;
+                            placeholder: "Group (e.g. Primary, Background)";
+                        }
+                        TextField {
+                            text <=> root.edit-notes;
+                            placeholder: "Local notes (no passwords or cookies)";
+                        }
+                        ActionButton {
+                            label: "Save Alias, Group & Notes";
+                            primary: true;
+                            clicked => {
+                                root.save-session-metadata(
+                                    root.inspected-key,
+                                    root.edit-alias,
+                                    root.edit-group,
+                                    root.edit-notes
+                                );
+                            }
+                        }
+
+                        // Window Controls
+                        Text { text: "WINDOW ACTIONS"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Focus";
+                                clicked => { root.focus-session(root.inspected-key); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Min / Restore";
+                                clicked => { root.minimize-toggle-session(root.inspected-key); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Slot Up ↑";
+                                clicked => { root.move-session-slot(root.inspected-key, true); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Slot Down ↓";
+                                clicked => { root.move-session-slot(root.inspected-key, false); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            TogglePill {
+                                horizontal-stretch: 1;
+                                label: "Always-on-Top";
+                                checked <=> root.edit-always-on-top;
+                                toggled(v) => { root.toggle-session-topmost(root.inspected-key, v); }
+                            }
+                            ActionButton {
+                                label: "Reset Title";
+                                clicked => { root.restore-window-title(root.inspected-key); }
+                            }
+                        }
+
+                        // Quick CPU Controls
+                        Text { text: "CPU PRIORITY & AFFINITY (SAFE / REVERSIBLE)"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                        ComboBox {
+                            model: ["Idle (Low)", "Below Normal", "Normal", "Above Normal", "High (Max Safe)"];
+                            current-index <=> root.edit-priority-index;
+                            selected => { root.apply-session-priority(root.inspected-key, root.edit-priority-index); }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "All Cores";
+                                clicked => { root.apply-session-affinity-preset(root.inspected-key, 0); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Physical/Even";
+                                clicked => { root.apply-session-affinity-preset(root.inspected-key, 1); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Half Cores";
+                                clicked => { root.apply-session-affinity-preset(root.inspected-key, 2); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            TogglePill {
+                                horizontal-stretch: 1;
+                                label: "EcoQoS Efficiency";
+                                checked <=> root.edit-eco-qos;
+                                toggled(v) => { root.toggle-session-eco-qos(root.inspected-key, v); }
+                            }
+                            ActionButton {
+                                label: "Restore CPU";
+                                clicked => { root.restore-session-cpu(root.inspected-key); }
+                            }
+                        }
+
+                        // Quick RAM Controls
+                        Text { text: "WORKING-SET RAM OPTIMIZATION"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                        ActionButton {
+                            label: "Trim Working Set Now";
+                            clicked => { root.trim-session-now(root.inspected-key); }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            TogglePill {
+                                label: "Custom Trim>";
+                                checked <=> root.edit-auto-trim;
+                            }
+                            TextField {
+                                horizontal-stretch: 1;
+                                text <=> root.edit-trim-threshold-mb;
+                                placeholder: "MiB";
+                            }
+                            ActionButton {
+                                label: "Set";
+                                clicked => {
+                                    root.save-session-ram-override(
+                                        root.inspected-key,
+                                        root.edit-auto-trim,
+                                        root.edit-trim-threshold-mb
+                                    );
+                                }
+                            }
+                        }
+
+                        // Lifecycle
+                        Text { text: "PROCESS LIFECYCLE"; font-size: 10px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Close Window";
+                                clicked => { root.graceful-close-session(root.inspected-key); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                label: "Force End";
+                                danger: true;
+                                clicked => { root.request-force-terminate(root.inspected-key); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

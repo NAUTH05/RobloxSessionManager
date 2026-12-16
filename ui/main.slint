@@ -1,0 +1,733 @@
+import { Theme } from "themes/palette.slint";
+import {
+    ActionButton,
+    LayoutSlotPreviewUi,
+    LogEntryUi,
+    MonitorOptionUi,
+    PresetItemUi,
+    SessionRowUi,
+    StatusBadge,
+    TrimRecordUi
+} from "components/widgets.slint";
+import { OverviewPage } from "pages/overview.slint";
+import { SessionsPage } from "pages/sessions.slint";
+import { PerformancePage } from "pages/performance.slint";
+import { WindowLayoutsPage } from "pages/layouts.slint";
+import { PresetsPage } from "pages/presets.slint";
+import { ActivityLogsPage } from "pages/logs.slint";
+import { SettingsPage } from "pages/settings.slint";
+import { AboutPage } from "pages/about.slint";
+
+export {
+    Theme,
+    SessionRowUi,
+    TrimRecordUi,
+    LayoutSlotPreviewUi,
+    MonitorOptionUi,
+    PresetItemUi,
+    LogEntryUi
+}
+
+component NavSidebarButton inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut-hint;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 6px;
+    background: active ? Theme.accent-soft : (touch.has-hover ? Theme.hover-bg : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        alignment: space-between;
+
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: root.active ? 700 : 500;
+            color: root.active ? Theme.accent : Theme.text-primary;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.shortcut-hint;
+            font-size: 10px;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Roblox Session Manager";
+    preferred-width: 1260px;
+    preferred-height: 780px;
+    min-width: 980px;
+    min-height: 620px;
+    background: Theme.app-bg;
+
+    in-out property <int> active-page: 0;
+
+    // Status Banner / Alert Bar
+    in-out property <string> banner-message: "";
+    in-out property <int> banner-tone: 0; // 0=none, 1=success, 2=warning, 3=error
+
+    // Termination Confirmation Modal
+    in-out property <bool> show-terminate-confirm: false;
+    in-out property <string> terminate-target-key: "";
+    in-out property <string> terminate-target-label: "";
+
+    // Overview & Global Properties
+    in property <string> active-session-count-text: "0";
+    in property <string> active-session-sub-text: "0 background helpers";
+    in property <string> roblox-ram-text: "0.0 MiB";
+    in property <string> roblox-ram-sub-text: "Private: 0.0 MiB";
+    in property <string> roblox-cpu-text: "0.0%";
+    in property <string> roblox-gpu-sub-text: "GPU: Unavailable";
+    in property <string> manager-usage-text: "0.0% CPU | 0 MiB";
+    in property <string> manager-poll-sub-text: "Cadence: 1500 ms";
+    in-out property <string> quick-launch-link: "";
+
+    // Sessions Lists
+    in property <[SessionRowUi]> playable-sessions: [];
+    in property <[SessionRowUi]> filtered-sessions: [];
+    in-out property <string> session-search-query: "";
+    in-out property <int> session-filter-index: 0;
+    in-out property <int> session-sort-index: 0;
+
+    // Session Inspector Properties
+    in property <bool> has-inspected-session: false;
+    in property <string> inspected-session-key: "";
+    in property <int> inspected-session-pid: 0;
+    in property <string> inspected-session-exe: "";
+    in-out property <string> edit-session-alias: "";
+    in-out property <string> edit-session-group: "";
+    in-out property <string> edit-session-notes: "";
+    in-out property <int> edit-session-priority-index: 2;
+    in-out property <bool> edit-session-eco-qos: false;
+    in-out property <bool> edit-session-topmost: false;
+    in-out property <bool> edit-session-auto-trim: false;
+    in-out property <string> edit-session-threshold-mb: "1400";
+    in property <bool> inspected-policy-suspended: false;
+    in property <string> inspected-suspended-reason: "";
+
+    // Performance Page Properties
+    in property <string> agg-cpu-svg: "M 0 100 L 300 100";
+    in property <string> agg-ram-svg: "M 0 100 L 300 100";
+    in property <string> system-ram-note: "";
+    in property <[string]> graph-session-names: ["No Active Sessions"];
+    in-out property <int> selected-graph-session-index: 0;
+    in property <string> sess-graph-title: "None";
+    in property <string> sess-cpu-current: "0.0%";
+    in property <string> sess-cpu-svg: "M 0 100 L 300 100";
+    in property <string> sess-ram-current: "0.0 MiB";
+    in property <string> sess-ram-svg: "M 0 100 L 300 100";
+
+    in-out property <bool> cpu-policy-enabled: false;
+    in-out property <bool> cpu-adaptive-fg-bg: true;
+    in-out property <int> cpu-fg-priority-index: 2;
+    in-out property <int> cpu-bg-priority-index: 1;
+    in-out property <bool> cpu-bg-eco-qos: false;
+
+    in-out property <bool> ram-auto-trim-enabled: false;
+    in-out property <string> ram-threshold-mb: "1400";
+    in-out property <string> ram-rearm-mb: "1100";
+    in-out property <string> ram-cooldown-secs: "90";
+    in-out property <bool> ram-suspend-fg: true;
+
+    in property <string> official-fps-cap-text: "";
+    in property <string> official-quality-text: "";
+    in property <string> official-fastflags-text: "";
+    in property <string> official-gfx-guidance: "";
+    in property <[TrimRecordUi]> trim-history: [];
+
+    // Window Layouts Page Properties
+    in property <[string]> monitor-labels: ["Primary Display"];
+    in-out property <int> selected-monitor-index: 0;
+    in property <string> selected-monitor-details: "";
+    in-out property <int> layout-mode-index: 0;
+    in-out property <string> custom-rows-text: "2";
+    in-out property <string> custom-cols-text: "2";
+    in-out property <string> gap-px-text: "8";
+    in-out property <string> margin-px-text: "10";
+    in-out property <string> fixed-width-text: "960";
+    in-out property <string> fixed-height-text: "540";
+    in-out property <bool> layout-always-on-top: false;
+    in-out property <bool> rename-windows-alias: true;
+    in property <[LayoutSlotPreviewUi]> preview-slots: [];
+    in property <[string]> saved-layout-names: [];
+    in-out property <int> selected-saved-layout-index: 0;
+    in-out property <string> new-layout-name: "";
+
+    // Presets Page Properties
+    in property <[PresetItemUi]> presets: [];
+    in property <string> selected-preset-id: "";
+    in-out property <string> edit-preset-name: "";
+    in-out property <string> edit-preset-desc: "";
+    in-out property <string> edit-preset-group: "Main";
+    in-out property <string> edit-preset-aliases-csv: "";
+    in-out property <string> edit-preset-game-link: "";
+    in-out property <string> import-export-file-path: "preset-export.json";
+    in property <string> exports-dir-hint: "";
+
+    // Activity Logs Page Properties
+    in property <[LogEntryUi]> recent-logs: [];
+    in property <[LogEntryUi]> filtered-logs: [];
+    in-out property <string> log-search: "";
+    in-out property <int> log-severity-index: 0;
+    in property <string> log-file-path-text: "";
+
+    // Settings & About Properties
+    in-out property <bool> dark-mode-setting: true;
+    in-out property <string> active-interval-ms: "1500";
+    in-out property <string> minimized-interval-ms: "5000";
+    in-out property <string> idle-interval-ms: "3500";
+    in-out property <bool> enable-gpu-counters: true;
+    in-out property <string> history-points-text: "90";
+    in-out property <bool> confirm-before-terminate: true;
+    in-out property <string> default-game-link: "";
+    in property <string> config-path-display: "";
+    in property <string> privilege-mode-display: "Standard User";
+    in property <bool> is-standard-user: true;
+    in property <string> roblox-install-display: "";
+    in property <string> app-version: "1.0.0";
+    in property <string> hardware-summary: "";
+
+    // Top-level Callbacks wired to Rust AppCoordinator
+    callback toggle-theme();
+    callback refresh-now();
+    callback dismiss-banner();
+
+    callback launch-official-roblox(string);
+    callback tile-all-windows();
+    callback tile-selected-windows();
+    callback trim-all-sessions();
+    callback focus-session(string);
+    callback trim-session(string);
+    callback minimize-toggle-session(string);
+    callback inspect-session(string);
+
+    callback session-filter-changed(string, int, int);
+    callback toggle-select-session(string);
+    callback select-all-playable(bool);
+    callback batch-trim-selected();
+    callback batch-minimize-selected(bool);
+    callback batch-restore-cpu-selected();
+    callback batch-close-selected();
+
+    callback save-session-metadata(string, string, string, string);
+    callback move-session-slot(string, bool);
+    callback restore-window-title(string);
+    callback apply-session-priority(string, int);
+    callback apply-session-affinity-preset(string, int);
+    callback toggle-session-eco-qos(string, bool);
+    callback toggle-session-topmost(string, bool);
+    callback restore-session-cpu(string);
+    callback save-session-ram-override(string, bool, string);
+    callback resume-suspended-ram-policy(string);
+    callback graceful-close-session(string);
+    callback request-force-terminate(string);
+    callback confirm-force-terminate(string);
+
+    callback select-graph-session(int);
+    callback save-global-cpu-policy(bool, bool, int, int, bool);
+    callback restore-all-cpu-baselines();
+    callback save-global-ram-policy(bool, string, string, string, bool);
+    callback open-official-roblox-settings-folder();
+
+    callback layout-config-edited(int, int, string, string, string, string, string, string, bool, bool);
+    callback refresh-monitors();
+    callback capture-fixed-positions();
+    callback restore-original-positions();
+    callback swap-or-move-slot(int, int);
+    callback save-named-layout(string);
+    callback load-named-layout(int);
+    callback delete-named-layout(int);
+
+    callback select-preset(string);
+    callback apply-preset(string);
+    callback create-preset(string, string, string, string, string);
+    callback update-preset(string, string, string, string, string, string);
+    callback duplicate-preset(string);
+    callback delete-preset(string);
+    callback restore-default-presets();
+    callback export-preset(string, string);
+    callback import-preset(string);
+    callback open-exports-folder();
+
+    callback filter-logs(string, int);
+    callback clear-logs-view();
+    callback open-logs-folder();
+
+    callback save-settings(bool, string, string, string, bool, string, bool, bool, string);
+    callback open-config-folder();
+
+    // Global Keyboard Navigation (`Ctrl+1`..`Ctrl+8`, `F5` refresh)
+    forward-focus: key-handler;
+    key-handler := FocusScope {
+        key-pressed(event) => {
+            if (event.modifiers.control) {
+                if (event.text == "1") { root.active-page = 0; return accept; }
+                if (event.text == "2") { root.active-page = 1; return accept; }
+                if (event.text == "3") { root.active-page = 2; return accept; }
+                if (event.text == "4") { root.active-page = 3; return accept; }
+                if (event.text == "5") { root.active-page = 4; return accept; }
+                if (event.text == "6") { root.active-page = 5; return accept; }
+                if (event.text == "7") { root.active-page = 6; return accept; }
+                if (event.text == "8") { root.active-page = 7; return accept; }
+            }
+            if (event.text == Key.F5) {
+                root.refresh-now();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    HorizontalLayout {
+        // Left Compact Navigation Sidebar
+        Rectangle {
+            width: 214px;
+            background: Theme.sidebar-bg;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+
+                // Brand Header
+                VerticalLayout {
+                    spacing: 2px;
+                    padding-bottom: 10px;
+                    Text {
+                        text: "ROBLOX SESSION";
+                        font-size: 13px;
+                        font-weight: 800;
+                        color: Theme.accent;
+                    }
+                    Text {
+                        text: "MANAGER  •  LOCAL ONLY";
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: Theme.text-muted;
+                    }
+                }
+
+                NavSidebarButton {
+                    label: "1. Overview";
+                    shortcut-hint: "Ctrl+1";
+                    active: root.active-page == 0;
+                    clicked => { root.active-page = 0; }
+                }
+                NavSidebarButton {
+                    label: "2. Sessions";
+                    shortcut-hint: "Ctrl+2";
+                    active: root.active-page == 1;
+                    clicked => { root.active-page = 1; }
+                }
+                NavSidebarButton {
+                    label: "3. Performance";
+                    shortcut-hint: "Ctrl+3";
+                    active: root.active-page == 2;
+                    clicked => { root.active-page = 2; }
+                }
+                NavSidebarButton {
+                    label: "4. Window Layouts";
+                    shortcut-hint: "Ctrl+4";
+                    active: root.active-page == 3;
+                    clicked => { root.active-page = 3; }
+                }
+                NavSidebarButton {
+                    label: "5. Presets";
+                    shortcut-hint: "Ctrl+5";
+                    active: root.active-page == 4;
+                    clicked => { root.active-page = 4; }
+                }
+                NavSidebarButton {
+                    label: "6. Activity Logs";
+                    shortcut-hint: "Ctrl+6";
+                    active: root.active-page == 5;
+                    clicked => { root.active-page = 5; }
+                }
+                NavSidebarButton {
+                    label: "7. Settings";
+                    shortcut-hint: "Ctrl+7";
+                    active: root.active-page == 6;
+                    clicked => { root.active-page = 6; }
+                }
+                NavSidebarButton {
+                    label: "8. About";
+                    shortcut-hint: "Ctrl+8";
+                    active: root.active-page == 7;
+                    clicked => { root.active-page = 7; }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Sidebar Footer Status & Theme Quick Toggle
+                Rectangle {
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.panel-alt-bg;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Sessions: " + root.active-session-count-text + "  |  CPU: " + root.roblox-cpu-text;
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: "Zero Credentials • Standard User";
+                            font-size: 10px;
+                            color: Theme.success;
+                        }
+                        ActionButton {
+                            label: Theme.dark-mode ? "Switch to Light Theme" : "Switch to Dark Theme";
+                            clicked => { root.toggle-theme(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main Content Column
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            // Optional Status / Alert Notification Banner
+            if root.banner-message != "" : Rectangle {
+                height: 38px;
+                background: root.banner-tone == 3 ? Theme.danger-soft :
+                            root.banner-tone == 2 ? Theme.warning-soft : Theme.accent-soft;
+                border-width: 1px;
+                border-color: root.banner-tone == 3 ? Theme.danger :
+                              root.banner-tone == 2 ? Theme.warning : Theme.accent;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.banner-message;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    ActionButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "Dismiss";
+                        clicked => { root.dismiss-banner(); }
+                    }
+                }
+            }
+
+            // Active Page Body
+            Rectangle {
+                vertical-stretch: 1;
+
+                if root.active-page == 0 : OverviewPage {
+                    width: 100%;
+                    height: 100%;
+                    active-session-count-text: root.active-session-count-text;
+                    active-session-sub-text: root.active-session-sub-text;
+                    roblox-ram-text: root.roblox-ram-text;
+                    roblox-ram-sub-text: root.roblox-ram-sub-text;
+                    roblox-cpu-text: root.roblox-cpu-text;
+                    roblox-gpu-sub-text: root.roblox-gpu-sub-text;
+                    manager-usage-text: root.manager-usage-text;
+                    manager-poll-sub-text: root.manager-poll-sub-text;
+                    quick-launch-link <=> root.quick-launch-link;
+                    playable-sessions: root.playable-sessions;
+                    recent-logs: root.recent-logs;
+
+                    launch-official-roblox(link) => { root.launch-official-roblox(link); }
+                    tile-all-windows => { root.tile-all-windows(); }
+                    trim-all-sessions => { root.trim-all-sessions(); }
+                    refresh-now => { root.refresh-now(); }
+                    focus-session(k) => { root.focus-session(k); }
+                    trim-session(k) => { root.trim-session(k); }
+                    minimize-toggle-session(k) => { root.minimize-toggle-session(k); }
+                    inspect-session(k) => {
+                        root.inspect-session(k);
+                        root.active-page = 1;
+                    }
+                }
+
+                if root.active-page == 1 : SessionsPage {
+                    width: 100%;
+                    height: 100%;
+                    sessions: root.filtered-sessions;
+                    search-query <=> root.session-search-query;
+                    filter-index <=> root.session-filter-index;
+                    sort-index <=> root.session-sort-index;
+                    has-inspected: root.has-inspected-session;
+                    inspected-key: root.inspected-session-key;
+                    inspected-pid: root.inspected-session-pid;
+                    inspected-exe: root.inspected-session-exe;
+                    edit-alias <=> root.edit-session-alias;
+                    edit-group <=> root.edit-session-group;
+                    edit-notes <=> root.edit-session-notes;
+                    edit-priority-index <=> root.edit-session-priority-index;
+                    edit-eco-qos <=> root.edit-session-eco-qos;
+                    edit-always-on-top <=> root.edit-session-topmost;
+                    edit-auto-trim <=> root.edit-session-auto-trim;
+                    edit-trim-threshold-mb <=> root.edit-session-threshold-mb;
+                    inspected-policy-suspended: root.inspected-policy-suspended;
+                    inspected-suspended-reason: root.inspected-suspended-reason;
+
+                    filter-changed(q, f, s) => { root.session-filter-changed(q, f, s); }
+                    toggle-select-row(k) => { root.toggle-select-session(k); }
+                    select-all-playable(sel) => { root.select-all-playable(sel); }
+                    inspect-row(k) => { root.inspect-session(k); }
+                    batch-tile-selected => { root.tile-selected-windows(); }
+                    batch-trim-selected => { root.batch-trim-selected(); }
+                    batch-minimize-selected(m) => { root.batch-minimize-selected(m); }
+                    batch-restore-cpu-selected => { root.batch-restore-cpu-selected(); }
+                    batch-close-selected => { root.batch-close-selected(); }
+
+                    save-session-metadata(k, a, g, n) => { root.save-session-metadata(k, a, g, n); }
+                    focus-session(k) => { root.focus-session(k); }
+                    minimize-toggle-session(k) => { root.minimize-toggle-session(k); }
+                    move-session-slot(k, up) => { root.move-session-slot(k, up); }
+                    restore-window-title(k) => { root.restore-window-title(k); }
+                    apply-session-priority(k, idx) => { root.apply-session-priority(k, idx); }
+                    apply-session-affinity-preset(k, p) => { root.apply-session-affinity-preset(k, p); }
+                    toggle-session-eco-qos(k, en) => { root.toggle-session-eco-qos(k, en); }
+                    toggle-session-topmost(k, top) => { root.toggle-session-topmost(k, top); }
+                    restore-session-cpu(k) => { root.restore-session-cpu(k); }
+                    trim-session-now(k) => { root.trim-session(k); }
+                    save-session-ram-override(k, en, mb) => { root.save-session-ram-override(k, en, mb); }
+                    resume-suspended-ram-policy(k) => { root.resume-suspended-ram-policy(k); }
+                    graceful-close-session(k) => { root.graceful-close-session(k); }
+                    request-force-terminate(k) => { root.request-force-terminate(k); }
+                }
+
+                if root.active-page == 2 : PerformancePage {
+                    width: 100%;
+                    height: 100%;
+                    agg-cpu-current: root.roblox-cpu-text;
+                    agg-cpu-svg: root.agg-cpu-svg;
+                    agg-ram-current: root.roblox-ram-text;
+                    agg-ram-svg: root.agg-ram-svg;
+                    system-ram-note: root.system-ram-note;
+                    session-selector-names: root.graph-session-names;
+                    selected-graph-session-index <=> root.selected-graph-session-index;
+                    sess-graph-title: root.sess-graph-title;
+                    sess-cpu-current: root.sess-cpu-current;
+                    sess-cpu-svg: root.sess-cpu-svg;
+                    sess-ram-current: root.sess-ram-current;
+                    sess-ram-svg: root.sess-ram-svg;
+
+                    cpu-policy-enabled <=> root.cpu-policy-enabled;
+                    cpu-adaptive-fg-bg <=> root.cpu-adaptive-fg-bg;
+                    cpu-fg-priority-index <=> root.cpu-fg-priority-index;
+                    cpu-bg-priority-index <=> root.cpu-bg-priority-index;
+                    cpu-bg-eco-qos <=> root.cpu-bg-eco-qos;
+
+                    ram-auto-trim-enabled <=> root.ram-auto-trim-enabled;
+                    ram-threshold-mb <=> root.ram-threshold-mb;
+                    ram-rearm-mb <=> root.ram-rearm-mb;
+                    ram-cooldown-secs <=> root.ram-cooldown-secs;
+                    ram-suspend-fg <=> root.ram-suspend-fg;
+
+                    official-fps-cap-text: root.official-fps-cap-text;
+                    official-quality-text: root.official-quality-text;
+                    official-fastflags-text: root.official-fastflags-text;
+                    official-gfx-guidance: root.official-gfx-guidance;
+                    trim-history: root.trim-history;
+
+                    select-graph-session(idx) => { root.select-graph-session(idx); }
+                    save-global-cpu-policy(en, ad, fg, bg, eco) => {
+                        root.save-global-cpu-policy(en, ad, fg, bg, eco);
+                    }
+                    restore-all-cpu-baselines => { root.restore-all-cpu-baselines(); }
+                    save-global-ram-policy(en, th, re, cd, sfg) => {
+                        root.save-global-ram-policy(en, th, re, cd, sfg);
+                    }
+                    trim-all-now => { root.trim-all-sessions(); }
+                    open-official-roblox-settings-folder => { root.open-official-roblox-settings-folder(); }
+                }
+
+                if root.active-page == 3 : WindowLayoutsPage {
+                    width: 100%;
+                    height: 100%;
+                    monitor-labels: root.monitor-labels;
+                    selected-monitor-index <=> root.selected-monitor-index;
+                    selected-monitor-details: root.selected-monitor-details;
+                    layout-mode-index <=> root.layout-mode-index;
+                    custom-rows-text <=> root.custom-rows-text;
+                    custom-cols-text <=> root.custom-cols-text;
+                    gap-px-text <=> root.gap-px-text;
+                    margin-px-text <=> root.margin-px-text;
+                    fixed-width-text <=> root.fixed-width-text;
+                    fixed-height-text <=> root.fixed-height-text;
+                    layout-always-on-top <=> root.layout-always-on-top;
+                    rename-windows-alias <=> root.rename-windows-alias;
+                    preview-slots: root.preview-slots;
+                    saved-layout-names: root.saved-layout-names;
+                    selected-saved-layout-index <=> root.selected-saved-layout-index;
+                    new-layout-name <=> root.new-layout-name;
+
+                    layout-config-edited(m, mode, r, c, g, mar, fw, fh, top, ren) => {
+                        root.layout-config-edited(m, mode, r, c, g, mar, fw, fh, top, ren);
+                    }
+                    refresh-monitors => { root.refresh-monitors(); }
+                    apply-layout-all => { root.tile-all-windows(); }
+                    apply-layout-selected => { root.tile-selected-windows(); }
+                    capture-fixed-positions => { root.capture-fixed-positions(); }
+                    restore-original-positions => { root.restore-original-positions(); }
+                    swap-or-move-slot(from, to) => { root.swap-or-move-slot(from, to); }
+                    save-named-layout(name) => { root.save-named-layout(name); }
+                    load-named-layout(idx) => { root.load-named-layout(idx); }
+                    delete-named-layout(idx) => { root.delete-named-layout(idx); }
+                }
+
+                if root.active-page == 4 : PresetsPage {
+                    width: 100%;
+                    height: 100%;
+                    presets: root.presets;
+                    selected-preset-id: root.selected-preset-id;
+                    edit-preset-name <=> root.edit-preset-name;
+                    edit-preset-desc <=> root.edit-preset-desc;
+                    edit-preset-group <=> root.edit-preset-group;
+                    edit-preset-aliases-csv <=> root.edit-preset-aliases-csv;
+                    edit-preset-game-link <=> root.edit-preset-game-link;
+                    import-export-file-path <=> root.import-export-file-path;
+                    exports-dir-hint: root.exports-dir-hint;
+
+                    select-preset(id) => { root.select-preset(id); }
+                    apply-preset(id) => { root.apply-preset(id); }
+                    create-preset(n, d, g, a, l) => { root.create-preset(n, d, g, a, l); }
+                    update-preset(id, n, d, g, a, l) => { root.update-preset(id, n, d, g, a, l); }
+                    duplicate-preset(id) => { root.duplicate-preset(id); }
+                    delete-preset(id) => { root.delete-preset(id); }
+                    restore-default-presets => { root.restore-default-presets(); }
+                    export-preset(id, p) => { root.export-preset(id, p); }
+                    import-preset(p) => { root.import-preset(p); }
+                    open-exports-folder => { root.open-exports-folder(); }
+                }
+
+                if root.active-page == 5 : ActivityLogsPage {
+                    width: 100%;
+                    height: 100%;
+                    logs: root.filtered-logs;
+                    log-search <=> root.log-search;
+                    severity-filter-index <=> root.log-severity-index;
+                    log-file-path-text: root.log-file-path-text;
+
+                    filter-logs(q, s) => { root.filter-logs(q, s); }
+                    clear-logs-view => { root.clear-logs-view(); }
+                    open-logs-folder => { root.open-logs-folder(); }
+                }
+
+                if root.active-page == 6 : SettingsPage {
+                    width: 100%;
+                    height: 100%;
+                    dark-mode-setting <=> root.dark-mode-setting;
+                    active-interval-ms <=> root.active-interval-ms;
+                    minimized-interval-ms <=> root.minimized-interval-ms;
+                    idle-interval-ms <=> root.idle-interval-ms;
+                    enable-gpu-counters <=> root.enable-gpu-counters;
+                    history-points-text <=> root.history-points-text;
+                    confirm-before-terminate <=> root.confirm-before-terminate;
+                    rename-windows-to-alias <=> root.rename-windows-alias;
+                    default-game-link <=> root.default-game-link;
+                    config-path-display: root.config-path-display;
+                    privilege-mode-display: root.privilege-mode-display;
+                    is-standard-user: root.is-standard-user;
+                    roblox-install-display: root.roblox-install-display;
+
+                    save-settings(dark, act, min, idle, gpu, hist, conf, ren, link) => {
+                        root.save-settings(dark, act, min, idle, gpu, hist, conf, ren, link);
+                    }
+                    open-config-folder => { root.open-config-folder(); }
+                }
+
+                if root.active-page == 7 : AboutPage {
+                    width: 100%;
+                    height: 100%;
+                    app-version: root.app-version;
+                    hardware-summary: root.hardware-summary;
+                }
+            }
+        }
+    }
+
+    // Force-Terminate Confirmation Modal Overlay
+    if root.show-terminate-confirm : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000088;
+
+        TouchArea {} // absorbs background clicks
+
+        Rectangle {
+            width: 440px;
+            height: 185px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.danger;
+            background: Theme.panel-bg;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                alignment: space-between;
+
+                Text {
+                    text: "Confirm Process Termination";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Theme.danger;
+                }
+
+                Text {
+                    text: "Force-terminate verified Roblox process '" + root.terminate-target-label + "'? Unsaved in-game state may be lost. Prefer 'Close Window' (WM_CLOSE) when responsive.";
+                    font-size: 12px;
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+
+                    ActionButton {
+                        label: "Cancel";
+                        clicked => { root.show-terminate-confirm = false; }
+                    }
+                    ActionButton {
+                        label: "Force Terminate Verified PID";
+                        danger: true;
+                        clicked => {
+                            root.show-terminate-confirm = false;
+                            root.confirm-force-terminate(root.terminate-target-key);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

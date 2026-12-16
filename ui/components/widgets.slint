@@ -1,0 +1,335 @@
+import { Theme } from "../themes/palette.slint";
+
+export struct SessionRowUi {
+    session-key: string,
+    pid: int,
+    alias: string,
+    group: string,
+    notes: string,
+    exe-type: string,
+    classification: string,
+    status-label: string,
+    status-tone: int, // 0=neutral, 1=success/focused, 2=warning/minimized, 3=danger/hung
+    cpu-text: string,
+    working-set-text: string,
+    private-bytes-text: string,
+    gpu-text: string,
+    uptime-text: string,
+    priority-text: string,
+    priority-index: int,
+    window-vis-text: string,
+    responsive-text: string,
+    policy-text: string,
+    selected: bool,
+    is-playable: bool,
+    always-on-top: bool,
+    eco-qos: bool,
+    auto-trim-override: bool,
+    custom-threshold-mb: int,
+    policy-suspended: bool,
+    suspended-reason: string,
+    order-slot: int,
+}
+
+export struct TrimRecordUi {
+    timestamp: string,
+    alias: string,
+    pid: int,
+    mode: string,
+    before-mb: string,
+    after-mb: string,
+    reclaimed-mb: string,
+    private-mb: string,
+}
+
+export struct LayoutSlotPreviewUi {
+    slot-index: int,
+    session-key: string,
+    label: string,
+    coords-text: string,
+    norm-x: float,
+    norm-y: float,
+    norm-w: float,
+    norm-h: float,
+}
+
+export struct MonitorOptionUi {
+    device-id: string,
+    label: string,
+    work-area-text: string,
+    dpi-text: string,
+    is-primary: bool,
+}
+
+export struct PresetItemUi {
+    id: string,
+    name: string,
+    description: string,
+    group-name: string,
+    aliases-csv: string,
+    game-link: string,
+    layout-summary: string,
+    policy-summary: string,
+    is-active: bool,
+}
+
+export struct LogEntryUi {
+    timestamp: string,
+    severity: string,
+    severity-tone: int, // 0=info, 1=ok, 2=warn, 3=err
+    category: string,
+    message: string,
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <string> tooltip-text: "";
+    callback clicked();
+
+    height: 30px;
+    min-width: txt.preferred-width + 22px;
+    border-radius: 5px;
+    border-width: primary || danger ? 0px : 1px;
+    border-color: Theme.border;
+    background: !enabled ? Theme.panel-alt-bg :
+        danger ? (touch.has-hover ? #dc2626 : Theme.danger) :
+        primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent) :
+        (touch.has-hover ? Theme.hover-bg : Theme.panel-alt-bg);
+    opacity: enabled ? 1.0 : 0.5;
+
+    txt := Text {
+        text: root.label;
+        font-size: 12px;
+        font-weight: 600;
+        color: (primary || danger) && enabled ? #ffffff : Theme.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TogglePill inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    height: 28px;
+    horizontal-stretch: 0;
+    min-width: row.preferred-width + 16px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: checked ? Theme.accent : Theme.border;
+    background: checked ? Theme.accent-soft : Theme.panel-alt-bg;
+
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: center;
+
+        Rectangle {
+            width: 12px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent : Theme.text-muted;
+            background: root.checked ? Theme.accent : transparent;
+        }
+
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 500;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component StatusBadge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone: 0; // 0=neutral, 1=success, 2=warning, 3=danger, 4=accent
+
+    height: 22px;
+    min-width: lbl.preferred-width + 14px;
+    border-radius: 4px;
+    background: tone == 1 ? Theme.success-soft :
+                tone == 2 ? Theme.warning-soft :
+                tone == 3 ? Theme.danger-soft :
+                tone == 4 ? Theme.accent-soft : Theme.panel-alt-bg;
+    border-width: 1px;
+    border-color: tone == 1 ? Theme.success :
+                  tone == 2 ? Theme.warning :
+                  tone == 3 ? Theme.danger :
+                  tone == 4 ? Theme.accent : Theme.border;
+
+    lbl := Text {
+        text: root.text;
+        font-size: 11px;
+        font-weight: 600;
+        color: tone == 1 ? Theme.success :
+               tone == 2 ? Theme.warning :
+               tone == 3 ? Theme.danger :
+               tone == 4 ? Theme.accent : Theme.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MetricSummaryCard inherits Rectangle {
+    in property <string> title;
+    in property <string> primary-value;
+    in property <string> subtitle;
+    in property <bool> highlight: false;
+
+    min-height: 86px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: highlight ? Theme.accent : Theme.border;
+    background: Theme.panel-bg;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+
+        Text {
+            text: root.title;
+            font-size: 11px;
+            font-weight: 600;
+            color: Theme.text-secondary;
+        }
+
+        Text {
+            text: root.primary-value;
+            font-size: 21px;
+            font-weight: 700;
+            color: Theme.text-primary;
+        }
+
+        Text {
+            text: root.subtitle;
+            font-size: 11px;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+    }
+}
+
+export component SparklineGraph inherits Rectangle {
+    in property <string> title;
+    in property <string> current-value;
+    in property <string> svg-line-commands;
+    in property <color> stroke-color: Theme.accent;
+    in property <string> footer-note: "";
+
+    min-height: 138px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.panel-bg;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: root.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text-secondary;
+            }
+            Text {
+                text: root.current-value;
+                font-size: 13px;
+                font-weight: 700;
+                color: root.stroke-color;
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 74px;
+            border-radius: 4px;
+            background: Theme.input-bg;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-x: 0;
+                viewbox-y: 0;
+                viewbox-width: 300;
+                viewbox-height: 100;
+                commands: root.svg-line-commands;
+                stroke: root.stroke-color;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+        }
+
+        if root.footer-note != "" : Text {
+            text: root.footer-note;
+            font-size: 11px;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "";
+    callback edited(string);
+    callback accepted(string);
+
+    height: 30px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: inp.has-focus ? Theme.accent : Theme.border;
+    background: Theme.input-bg;
+
+    if root.text == "" && !inp.has-focus : Text {
+        x: 9px;
+        width: parent.width - 18px;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: 12px;
+        color: Theme.text-muted;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    inp := TextInput {
+        x: 9px;
+        width: parent.width - 18px;
+        height: parent.height;
+        text <=> root.text;
+        font-size: 12px;
+        color: Theme.text-primary;
+        vertical-alignment: center;
+        single-line: true;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+    }
+}

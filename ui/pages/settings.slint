@@ -1,0 +1,219 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/palette.slint";
+import {
+    ActionButton,
+    StatusBadge,
+    TextField,
+    TogglePill
+} from "../components/widgets.slint";
+
+export component SettingsPage inherits Rectangle {
+    in-out property <bool> dark-mode-setting: true;
+    in-out property <string> active-interval-ms: "1500";
+    in-out property <string> minimized-interval-ms: "5000";
+    in-out property <string> idle-interval-ms: "3500";
+    in-out property <bool> enable-gpu-counters: true;
+    in-out property <string> history-points-text: "90";
+    in-out property <bool> confirm-before-terminate: true;
+    in-out property <bool> rename-windows-to-alias: true;
+    in-out property <string> default-game-link: "";
+
+    in property <string> config-path-display: "";
+    in property <string> privilege-mode-display: "Standard Windows User (Least Privilege)";
+    in property <bool> is-standard-user: true;
+    in property <string> roblox-install-display: "";
+
+    callback save-settings(bool, string, string, string, bool, string, bool, bool, string);
+    callback open-config-folder();
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+
+            // Appearance & General Behavior
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Appearance & Safety Preferences";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        TogglePill {
+                            label: "Dark Theme (Restrained Blue Accent)";
+                            checked <=> root.dark-mode-setting;
+                            toggled(v) => { Theme.dark-mode = v; }
+                        }
+                        TogglePill {
+                            label: "Confirm Before Force-Terminating Processes";
+                            checked <=> root.confirm-before-terminate;
+                        }
+                        TogglePill {
+                            label: "Label Window Titles with Local Alias";
+                            checked <=> root.rename-windows-to-alias;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: "Default Official Launch Game Link or Place ID (Optional — never stores login tokens)";
+                            font-size: 11px;
+                            color: Theme.text-secondary;
+                        }
+                        TextField {
+                            text <=> root.default-game-link;
+                            placeholder: "e.g. 1818 or https://www.roblox.com/games/1818/...";
+                        }
+                    }
+                }
+            }
+
+            // Monitoring Efficiency & Adaptive Cadence
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Adaptive Monitoring & Resource Efficiency";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Text {
+                        text: "When zero Roblox processes are running, expensive counter & PDH GPU handles automatically close and hibernate.";
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Active Refresh (ms, >=500)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField { text <=> root.active-interval-ms; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Minimized Refresh (ms, >=2000)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField { text <=> root.minimized-interval-ms; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Zero-Session Idle Probe (ms)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField { text <=> root.idle-interval-ms; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Graph History Points (20-360)"; font-size: 11px; color: Theme.text-secondary; }
+                            TextField { text <=> root.history-points-text; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        TogglePill {
+                            label: "Enable Windows PDH GPU Engine Counters (Auto-paused when idle or minimized)";
+                            checked <=> root.enable-gpu-counters;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        ActionButton {
+                            label: "Save All Settings Atomically";
+                            primary: true;
+                            clicked => {
+                                root.save-settings(
+                                    root.dark-mode-setting,
+                                    root.active-interval-ms,
+                                    root.minimized-interval-ms,
+                                    root.idle-interval-ms,
+                                    root.enable-gpu-counters,
+                                    root.history-points-text,
+                                    root.confirm-before-terminate,
+                                    root.rename-windows-to-alias,
+                                    root.default-game-link
+                                );
+                            }
+                        }
+                        ActionButton {
+                            label: "Open Local AppData Config Folder";
+                            clicked => { root.open-config-folder(); }
+                        }
+                    }
+                }
+            }
+
+            // Environment & Security Posture Summary
+            Rectangle {
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-bg;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Runtime Environment & Local Storage Diagnostics";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Execution Integrity Level:"; font-size: 12px; color: Theme.text-secondary; vertical-alignment: center; }
+                        StatusBadge {
+                            text: root.privilege-mode-display;
+                            tone: root.is-standard-user ? 1 : 2;
+                        }
+                    }
+
+                    Text {
+                        text: "Official Roblox Installation: " + root.roblox-install-display;
+                        font-size: 12px;
+                        color: Theme.text-primary;
+                    }
+
+                    Text {
+                        text: "Configuration File (Schema v2, Atomic Write): " + root.config-path-display;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
